@@ -95,6 +95,7 @@
         <select id="jenis" required>
           <option value="">Pilih jenis mobil</option>
           <option>QP</option><option>QK</option><option>QJ</option><option>NW</option>
+          <option>Innova</option>
           <option>Hiace</option><option>Premio</option>
           <option value="__custom">Isi sendiri</option>
         </select>
@@ -105,8 +106,11 @@
       <label>Nama Penyewa
         <input type="text" id="nama" maxlength="100" autocomplete="off" required>
       </label>
-      <label>Tanggal Penyewaan
+      <label>Tanggal Mulai Sewa
         <input type="date" id="tanggal" required>
+      </label>
+      <label>Tanggal Selesai Sewa
+        <input type="date" id="tanggalSelesai" required>
       </label>
       <button class="btn" id="submitBtn" type="submit">Submit</button>
     </form>
@@ -180,6 +184,25 @@ function formatTanggal(iso) {
   return m ? `${Number(m[3])} ${BULAN[m[2] - 1]} ${m[1]}` : iso;
 }
 
+// "1 – 3 Januari 2020", atau satu tanggal jika hanya sehari / data lama.
+function formatRentang(mulai, selesai) {
+  if (!selesai || selesai === mulai) return formatTanggal(mulai);
+  const awal = formatTanggal(mulai), akhir = formatTanggal(selesai);
+  const sebulan = mulai.slice(0, 7) === selesai.slice(0, 7);
+  return (sebulan ? Number(mulai.slice(8)) : awal) + ' – ' + akhir;
+}
+
+// Semua tanggal dalam rentang, agar tanggal di tengah masa sewa bisa dicari.
+function daftarTanggal(mulai, selesai) {
+  const list = [mulai];
+  const d = new Date(mulai + 'T00:00:00Z');
+  while (selesai && list.length < 366 && list[list.length - 1] < selesai && !isNaN(d)) {
+    d.setUTCDate(d.getUTCDate() + 1);
+    list.push(d.toISOString().slice(0, 10));
+  }
+  return list;
+}
+
 function message(text, spinning) {
   const td = document.createElement('td');
   td.colSpan = 4;
@@ -194,14 +217,19 @@ function render() {
   if (!loaded) return;
   const q = $('search').value.trim().toLowerCase();
   const list = records.filter(r => {
-    const slash = r.tanggal.split('-').reverse().join('/');
-    return [r.jenis, r.nama, r.tanggal, slash, formatTanggal(r.tanggal)]
-      .some(v => v.toLowerCase().includes(q));
+    const teks = [r.jenis, r.nama, formatRentang(r.tanggal, r.selesai)];
+    for (const t of daftarTanggal(r.tanggal, r.selesai)) {
+      teks.push(t, t.split('-').reverse().join('/'), formatTanggal(t));
+    }
+    // Awalan spasi agar "2 januari" tidak cocok dengan "12 januari".
+    return /^\d/.test(q)
+      ? teks.some(v => (' ' + v.toLowerCase()).includes(' ' + q))
+      : teks.some(v => v.toLowerCase().includes(q));
   });
   if (!list.length) return message(records.length ? 'Data tidak ditemukan.' : 'Belum ada data.');
   $('rows').replaceChildren(...list.map(r => {
     const tr = document.createElement('tr');
-    for (const value of [r.no, r.jenis, r.nama, formatTanggal(r.tanggal)]) {
+    for (const value of [r.no, r.jenis, r.nama, formatRentang(r.tanggal, r.selesai)]) {
       const td = document.createElement('td');
       td.textContent = value; // textContent aman dari injeksi HTML
       tr.append(td);
@@ -260,6 +288,8 @@ $('logoutBtn').onclick = () => { token = null; showPage(false); loadData(); };
 $('refreshBtn').onclick = () => loadData();
 $('search').oninput = render;
 
+$('tanggal').onchange = () => { $('tanggalSelesai').min = $('tanggal').value; };
+
 $('jenis').onchange = () => {
   const custom = $('jenis').value === '__custom';
   $('customWrap').hidden = !custom;
@@ -286,18 +316,20 @@ $('loginForm').onsubmit = async e => {
 $('addForm').onsubmit = async e => {
   e.preventDefault();
   const jenis = ($('jenis').value === '__custom' ? $('jenisCustom').value : $('jenis').value).trim();
-  const data = { jenis, nama: $('nama').value.trim(), tanggal: $('tanggal').value };
-  if (!data.jenis || !data.nama || !data.tanggal) return toast('Lengkapi semua isian.', true);
+  const data = { jenis, nama: $('nama').value.trim(), tanggal: $('tanggal').value, selesai: $('tanggalSelesai').value };
+  if (!data.jenis || !data.nama || !data.tanggal || !data.selesai) return toast('Lengkapi semua isian.', true);
+  if (data.selesai < data.tanggal) return toast('Tanggal selesai tidak boleh sebelum tanggal mulai.', true);
 
   const key = JSON.stringify(data);
   if (!pending || pending.key !== key) pending = { key, id: Date.now() + '-' + Math.random().toString(36).slice(2) };
 
   setBusy($('submitBtn'), true, 'Menyimpan...');
   try {
-    await api({ action: 'add', token, requestId: pending.id, ...data });
+    await api({ action: 'addRange', token, requestId: pending.id, ...data });
     pending = null;
     $('addForm').reset();
     $('jenis').onchange();
+    $('tanggalSelesai').min = '';
     $('search').value = '';
     const fresh = await loadData();
     showPage(false);

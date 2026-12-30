@@ -49,7 +49,12 @@
   .kembali,.kosong{background:var(--green-bg);color:var(--green)}
   .actions{display:flex;flex-wrap:wrap;gap:6px}
   .mini{border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 10px;font:inherit;font-size:.8rem;font-weight:600;cursor:pointer}
-  .mini.danger{color:var(--red)}
+  .ikon{width:40px;height:40px;padding:0;display:grid;place-items:center}
+  .ikon svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .ikon.edit{color:#a16f00;background:#fff4bf;border-color:#f2cf3f}
+  .ikon.hapus{color:var(--red);background:var(--red-bg);border-color:#fda29b}
+  .ikon.selesai{color:var(--green);background:var(--green-bg);border-color:#75e0a7}
+  .ikon.batal{color:var(--muted)}
   .mini:disabled{opacity:.5;cursor:wait}
   .cars{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
   .car{padding:16px;display:grid;gap:10px;align-content:start;border-top:4px solid var(--green)}
@@ -308,9 +313,20 @@ function daftarMobil() {
 // ---------- Tampilan ----------
 const tag = status => el('span', 'tag ' + status, LABEL[status]);
 
-function tombol(text, className, onClick) {
-  const b = el('button', 'mini ' + className, text);
+// Ikon: centang = sudah dikembalikan, panah balik = batal, pensil = edit, tong sampah = hapus.
+const IKON = {
+  selesai: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+  batal: '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/>',
+  hapus: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'
+};
+
+function tombol(jenis, label, onClick) {
+  const b = el('button', 'mini ikon ' + jenis);
+  b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${IKON[jenis]}</svg>`;
   b.type = 'button';
+  b.title = label;
+  b.setAttribute('aria-label', label);
   b.disabled = saving;
   b.onclick = onClick;
   return b;
@@ -318,9 +334,9 @@ function tombol(text, className, onClick) {
 
 function aksi(r) {
   const box = el('div', 'actions');
-  if (r.kembali) box.append(tombol('Batal kembali', '', () => setKembali(r, '')));
-  else if (statusSewa(r) !== 'dipesan') box.append(tombol('Sudah dikembalikan', '', () => setKembali(r, hariIni())));
-  box.append(tombol('Edit', '', () => openForm(r)), tombol('Hapus', 'danger', () => hapus(r)));
+  if (r.kembali) box.append(tombol('batal', 'Batal kembali', () => setKembali(r, '')));
+  else if (statusSewa(r) !== 'dipesan') box.append(tombol('selesai', 'Sudah dikembalikan', () => setKembali(r, hariIni())));
+  box.append(tombol('edit', 'Edit', () => openForm(r)), tombol('hapus', 'Hapus', () => hapus(r)));
   return box;
 }
 

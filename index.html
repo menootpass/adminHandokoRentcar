@@ -193,7 +193,7 @@
 
 <script>
 // ====== GANTI dengan URL Web App Anda (berakhiran /exec) ======
-const API_URL = 'https://script.google.com/macros/s/AKfycbx-rQy1qdPR-cixoeupD5-szlnH7AzTXTRvA0P8WzMRkDe3hItC93Dj8vs3HnmOyzSjJg/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbzbeLizLj1L659qrgNUtzFMitffpRtxk90mcBXJg-IkpnQrfxCnxtf_MlBRy9FHVrXwwg/exec';
 // =============================================================
 
 const $ = id => document.getElementById(id);
@@ -202,8 +202,18 @@ const LABEL = { disewa: 'Sedang disewa', telat: 'Terlambat kembali', dipesan: 'D
 // Daftar mobil (satu unit per jenis). Jenis "Isi sendiri" ikut muncul otomatis.
 const ARMADA = [...$('jenis').options].map(o => o.value).filter(v => v && v !== '__custom');
 
-// Sesi hanya di memori (tanpa localStorage). Refresh = login ulang.
-let token = null;
+// Sesi login disimpan di cookie. Data sewa tetap hanya di Google Sheets.
+function simpanSesi(value, maxAge) {
+  const secure = location.protocol === 'https:' ? '; Secure' : '';
+  document.cookie = `hr_admin=${value}; Max-Age=${maxAge}; Path=/; SameSite=Strict${secure}`;
+}
+
+function bacaSesi() {
+  const value = document.cookie.match(/(?:^|; )hr_admin=([^;]*)/)?.[1];
+  return value && Number(value.split('.')[0]) > Date.now() ? value : null;
+}
+
+let token = bacaSesi();
 let records = [];
 let loaded = false;
 let loadSeq = 0;
@@ -441,7 +451,7 @@ async function loadData(silent) {
   try {
     const result = await api();
     if (seq !== loadSeq) return true;
-    if (result.versi !== 4) throw new Error('Apps Script masih versi lama. Deploy Code.gs terbaru.');
+    if (result.versi !== 5) throw new Error('Apps Script masih versi lama. Deploy Code.gs terbaru.');
     records = result.data;
     loaded = true;
     render();
@@ -459,8 +469,13 @@ async function loadData(silent) {
 // ---------- Aksi admin ----------
 const sebelum = r => [r.jenis, r.nama, r.tanggal, r.selesai, r.kembali, r.catatan].join('|');
 
-function sessionExpired() {
+function keluar() {
   token = null;
+  simpanSesi('', 0);
+}
+
+function sessionExpired() {
+  keluar();
   render();
   openLogin();
 }
@@ -540,7 +555,7 @@ $('cancelLogin').onclick = () => $('loginDialog').close();
 $('tabData').onclick = () => { showPage('data'); loadData(true); };
 $('tabMobil').onclick = () => { showPage('mobil'); loadData(true); };
 $('backBtn').onclick = () => { showPage('data'); loadData(); };
-$('logoutBtn').onclick = () => { token = null; render(); };
+$('logoutBtn').onclick = () => { keluar(); render(); };
 $('refreshBtn').onclick = () => loadData();
 $('search').oninput = render;
 $('jenis').onchange = toggleCustom;
@@ -553,6 +568,7 @@ $('loginForm').onsubmit = async e => {
   try {
     const result = await api({ action: 'login', username: $('username').value, password: $('password').value });
     token = result.token;
+    simpanSesi(token, result.maxAge);
     $('loginDialog').close();
     // Jika sesi habis saat mengisi form, isian tidak dihapus.
     if (page !== 'form') openForm();

@@ -28,8 +28,9 @@
   .stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
   .stat b{display:block;font-size:1.6rem;line-height:1.2}
   .stat span{font-size:.82rem;color:var(--muted)}
-  input,select{width:100%;font:inherit;padding:11px 14px;border:1px solid var(--line);border-radius:10px;background:#fff;color:inherit}
-  input:focus,select:focus,button:focus-visible{outline:3px solid rgba(29,95,209,.35);border-color:var(--blue)}
+  textarea{resize:vertical}
+  input,select,textarea{width:100%;font:inherit;padding:11px 14px;border:1px solid var(--line);border-radius:10px;background:#fff;color:inherit}
+  input:focus,select:focus,textarea:focus,button:focus-visible{outline:3px solid rgba(29,95,209,.35);border-color:var(--blue)}
   .search{position:relative;margin-bottom:10px}
   .search svg{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--muted)}
   .search input{padding-left:44px}
@@ -61,7 +62,8 @@
   details .rent{margin-top:8px}
   form.card{padding:20px;display:grid;gap:14px;max-width:560px}
   label{display:grid;gap:6px;font-weight:600;font-size:.92rem}
-  label input,label select{font-weight:400}
+  label input,label select,label textarea{font-weight:400}
+  .catatan{white-space:pre-wrap;overflow-wrap:anywhere}
   .btn{background:var(--blue);color:#fff;border:0;border-radius:10px;padding:11px 16px;font:inherit;font-weight:600;cursor:pointer;display:flex;justify-content:center;align-items:center;gap:8px}
   .btn:disabled{opacity:.65;cursor:wait}
   .btn.loading::before{content:"";width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite}
@@ -132,7 +134,7 @@
 
     <section id="dataPage" class="card">
       <table>
-        <thead><tr><th>No</th><th>Jenis Mobil</th><th>Nama</th><th>Tanggal</th><th>Status</th><th class="admin-only" hidden>Aksi</th></tr></thead>
+        <thead><tr><th>No</th><th>Jenis Mobil</th><th>Nama</th><th>Tanggal</th><th>Status</th><th>Catatan</th><th class="admin-only" hidden>Aksi</th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
     </section>
@@ -163,6 +165,9 @@
       <label>Tanggal Selesai Sewa
         <input type="date" id="tanggalSelesai" required>
       </label>
+      <label>Catatan (opsional)
+        <textarea id="catatan" rows="3" maxlength="500" placeholder="Permintaan customer, misalnya: antar ke bandara jam 07.00"></textarea>
+      </label>
       <button class="btn" id="submitBtn" type="submit">Submit</button>
     </form>
   </section>
@@ -183,7 +188,7 @@
 
 <script>
 // ====== GANTI dengan URL Web App Anda (berakhiran /exec) ======
-const API_URL = 'https://script.google.com/macros/s/AKfycbyVbfatgFhUp5K-KReAbiqu7P2a4DbN7DKaSp4BR1GpgLVr99jq7hgpjNmTu7rslnXumA/exec';
+const API_URL = 'TEMPEL_URL_WEB_APP_DI_SINI';
 // =============================================================
 
 const $ = id => document.getElementById(id);
@@ -280,7 +285,7 @@ function daftarTanggal(mulai, selesai) {
 }
 
 function cocok(r, q) {
-  const teks = [r.jenis, r.nama, formatRentang(r.tanggal, r.selesai), LABEL[statusSewa(r)]];
+  const teks = [r.jenis, r.nama, formatRentang(r.tanggal, r.selesai), LABEL[statusSewa(r)], r.catatan];
   for (const t of daftarTanggal(r.tanggal, r.selesai)) {
     teks.push(t, t.split('-').reverse().join('/'), formatTanggal(t));
   }
@@ -321,7 +326,7 @@ function aksi(r) {
 
 function message(text) {
   const td = el('td', 'empty', text);
-  td.colSpan = 6;
+  td.colSpan = token ? 7 : 6;
   $('rows').replaceChildren(el('tr', '', td));
 }
 
@@ -330,7 +335,7 @@ function renderTable(q) {
   if (!list.length) return message(records.length ? 'Data tidak ditemukan.' : 'Belum ada data.');
   $('rows').replaceChildren(...list.map(r => {
     const cells = [['No', r.no], ['Jenis Mobil', r.jenis], ['Nama', r.nama],
-      ['Tanggal', formatRentang(r.tanggal, r.selesai)], ['Status', tag(statusSewa(r))]];
+      ['Tanggal', formatRentang(r.tanggal, r.selesai)], ['Status', tag(statusSewa(r))], ['Catatan', el('span', 'catatan', r.catatan || '-')]];
     if (token) cells.push(['Aksi', aksi(r)]);
     return el('tr', '', ...cells.map(([label, value]) => {
       const td = el('td', '', value);
@@ -345,6 +350,7 @@ function infoSewa(r) {
     el('div', 'car-head', el('strong', '', r.nama), tag(statusSewa(r))),
     el('div', '', formatRentang(r.tanggal, r.selesai)),
     el('small', '', r.kembali ? 'Dikembalikan ' + formatTanggal(r.kembali) : 'Belum dikembalikan'));
+  if (r.catatan) box.append(el('div', 'catatan', 'Catatan: ' + r.catatan));
   if (token) box.append(aksi(r));
   return box;
 }
@@ -419,7 +425,7 @@ async function loadData(silent) {
   try {
     const result = await api();
     if (seq !== loadSeq) return true;
-    if (result.versi !== 3) throw new Error('Apps Script masih versi lama. Deploy Code.gs terbaru.');
+    if (result.versi !== 4) throw new Error('Apps Script masih versi lama. Deploy Code.gs terbaru.');
     records = result.data;
     loaded = true;
     render();
@@ -435,7 +441,7 @@ async function loadData(silent) {
 }
 
 // ---------- Aksi admin ----------
-const sebelum = r => [r.jenis, r.nama, r.tanggal, r.selesai, r.kembali].join('|');
+const sebelum = r => [r.jenis, r.nama, r.tanggal, r.selesai, r.kembali, r.catatan].join('|');
 
 function sessionExpired() {
   token = null;
@@ -492,6 +498,7 @@ function openForm(r) {
     $('tanggal').value = r.tanggal;
     $('tanggalSelesai').value = r.selesai;
     $('tanggalSelesai').min = r.tanggal;
+    $('catatan').value = r.catatan;
   }
   toggleCustom();
   $('formTitle').textContent = r ? `Edit Data Sewa No ${r.no}` : 'Input Data Sewa';
@@ -544,7 +551,7 @@ $('loginForm').onsubmit = async e => {
 $('rentForm').onsubmit = async e => {
   e.preventDefault();
   const jenis = ($('jenis').value === '__custom' ? $('jenisCustom').value : $('jenis').value).trim();
-  const data = { jenis, nama: $('nama').value.trim(), tanggal: $('tanggal').value, selesai: $('tanggalSelesai').value };
+  const data = { jenis, nama: $('nama').value.trim(), tanggal: $('tanggal').value, selesai: $('tanggalSelesai').value, catatan: $('catatan').value.trim() };
   if (!data.jenis || !data.nama || !data.tanggal || !data.selesai) return toast('Lengkapi semua isian.', true);
   if (data.selesai < data.tanggal) return toast('Tanggal selesai tidak boleh sebelum tanggal mulai.', true);
 
